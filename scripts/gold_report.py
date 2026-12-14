@@ -108,12 +108,15 @@ def render(data,today):
     daily=sorted((s for s in data["series"] if s["kind"]=="daily"),key=lambda s:s["expiry"])
     weekly=sorted((s for s in data["series"] if s["kind"]=="weekly"),key=lambda s:s["expiry"])
     monthly=sorted((s for s in data["series"] if s["kind"]=="monthly"),key=lambda s:s["expiry"])
-    lines.append(describe(daily[0],price) if daily else "بيانات الخيارات اليومية غير متاحة.")
-    if not daily and weekly:
-        lines.append("أقرب بديل أسبوعي (ليس عقدًا يوميًا):")
-        lines.append(describe(weekly[0],price,2))
-    if today.weekday()==0:
-        lines.extend(["","فرصة | التقرير الأسبوعي",f"الفترة {today} إلى {today+dt.timedelta(days=4)}"])
+    if today.weekday()!=5:
+        lines.append(describe(daily[0],price) if daily else "بيانات الخيارات اليومية غير متاحة.")
+        if not daily and weekly:
+            lines.append("أقرب بديل أسبوعي (ليس عقدًا يوميًا):")
+            lines.append(describe(weekly[0],price,2))
+    if today.weekday()==5:
+        lines[0]="فرصة | تقرير الذهب الأسبوعي"
+        lines.append(f"الأسبوع المنتهي: {today-dt.timedelta(days=5)} إلى {today-dt.timedelta(days=1)}")
+        lines.append(f"مناطق مراقبة الأسبوع القادم: {today+dt.timedelta(days=2)} إلى {today+dt.timedelta(days=6)}")
         if weekly:
             lines.append(describe(weekly[0],price))
         else:
@@ -153,10 +156,13 @@ def main():
     if "--self-test" in sys.argv:
         self_test()
         return
+    if "--telegram-test" in sys.argv:
+        send("فرصة | اختبار الربط التقني فقط. لا توجد توصية تداول أو بيانات سوق في هذه الرسالة.")
+        return
     if os.getenv("CME_DISTRIBUTION_AUTHORIZED")!="true":
         raise ValueError("Data authorization not configured")
     today=dt.datetime.now(RIYADH).date()
-    require(today.weekday()<5 or os.getenv("PUBLISH")!="true","No weekend publication")
+    require(today.weekday()<6 or os.getenv("PUBLISH")!="true","No weekend publication")
     message=render(load_feed(),today)
     if os.getenv("PUBLISH")=="true":
         send(message)
