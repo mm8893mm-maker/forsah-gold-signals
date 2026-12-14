@@ -1,0 +1,54 @@
+name: CME gold reports
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/gold-reports.yml'
+  pull_request:
+    paths:
+      - 'scripts/gold_report.py'
+      - '.github/workflows/gold-reports.yml'
+  workflow_dispatch:
+    inputs:
+      telegram_test:
+        description: 'Send a labeled connection test only (no market data)'
+        type: boolean
+        default: false
+      publish:
+        description: 'Publish to Telegram (false = validation only)'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '0 6 * * 1-6'
+permissions:
+  contents: read
+concurrency:
+  group: cme-gold-reports
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Self-test
+        run: python3 scripts/gold_report.py --self-test
+      - name: Test Telegram connection
+        if: (github.event_name == 'push' && github.run_attempt == 1) || (github.event_name == 'workflow_dispatch' && inputs.telegram_test)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo '::error::TELEGRAM_BOT_TOKEN is not configured in repository secrets.'
+            exit 1
+          fi
+          python3 scripts/gold_report.py --telegram-test
+      - name: Validate and optionally publish
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.telegram_test)) && vars.CME_DISTRIBUTION_AUTHORIZED == 'true'
+        env:
+          CME_AUTHORIZED_FEED_URL: ${{ secrets.CME_AUTHORIZED_FEED_URL }}
+          CME_FEED_TOKEN: ${{ secrets.CME_FEED_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CME_DISTRIBUTION_AUTHORIZED: ${{ vars.CME_DISTRIBUTION_AUTHORIZED }}
+          PUBLISH: ${{ (github.event_name == 'schedule' && vars.GOLD_AUTO_PUBLISH == 'true' || github.event_name == 'workflow_dispatch' && inputs.publish) && 'true' || 'false' }}
+        run: python3 scripts/gold_report.py
