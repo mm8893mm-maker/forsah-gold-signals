@@ -1,5 +1,9 @@
 name: CME gold reports
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/gold-reports.yml'
   pull_request:
     paths:
       - 'scripts/gold_report.py'
@@ -30,12 +34,17 @@ jobs:
       - name: Self-test
         run: python3 scripts/gold_report.py --self-test
       - name: Test Telegram connection
-        if: github.event_name == 'workflow_dispatch' && inputs.telegram_test
+        if: (github.event_name == 'push' && github.run_attempt == 1) || (github.event_name == 'workflow_dispatch' && inputs.telegram_test)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: python3 scripts/gold_report.py --telegram-test
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo '::error::TELEGRAM_BOT_TOKEN is not configured in repository secrets.'
+            exit 1
+          fi
+          python3 scripts/gold_report.py --telegram-test
       - name: Validate and optionally publish
-        if: github.event_name != 'pull_request' && !(github.event_name == 'workflow_dispatch' && inputs.telegram_test) && vars.CME_DISTRIBUTION_AUTHORIZED == 'true'
+        if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.telegram_test)) && vars.CME_DISTRIBUTION_AUTHORIZED == 'true'
         env:
           CME_AUTHORIZED_FEED_URL: ${{ secrets.CME_AUTHORIZED_FEED_URL }}
           CME_FEED_TOKEN: ${{ secrets.CME_FEED_TOKEN }}
